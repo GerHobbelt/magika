@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 
 use magika::{
     ContentType, Features, FeaturesOrRuled, FileType, Options, OverwriteReason, PredictionMode,
-    Runtime, Session, TypeInfo, MODEL_NAME,
+    Rules, Runtime, Session, TypeInfo, MODEL_NAME, MODEL_TRAINING_LABELS,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -104,20 +104,20 @@ impl PyMagikaResult {
 
 fn from_file_type(file_type: &FileType, path: Option<String>) -> PyMagikaResult {
     let info = file_type.info();
-    let score = file_type.score();
-    let (dl_label, overwrite_reason) = match file_type {
-        FileType::Inferred(inferred) => {
-            let dl = inferred.inferred_type.info().label.to_string();
-            let reason = match inferred.content_type {
+    let (score, dl_label, overwrite_reason) = match file_type.debug_info().and_then(|x| x.model()) {
+        Some(x) => {
+            let best = x.best_guess();
+            let score = x.output[best];
+            let dl = MODEL_TRAINING_LABELS[best];
+            let reason = match x.overwrite_reason {
                 None => "none",
-                Some((_, OverwriteReason::LowConfidence)) => "low_confidence",
-                Some((_, OverwriteReason::OverwriteMap)) => "overwrite_map",
+                Some(OverwriteReason::LowConfidence) => "low_confidence",
+                Some(OverwriteReason::OverwriteMap) => "overwrite_map",
+                Some(OverwriteReason::RulesVeto) => "rules_veto",
             };
-            (dl, reason.to_string())
+            (score, dl.info().label.to_string(), reason.to_string())
         }
-        FileType::Ruled(_) | FileType::Directory | FileType::Symlink | FileType::Unsupported => {
-            (ContentType::Undefined.info().label.to_string(), "none".to_string())
-        }
+        None => (1.0, ContentType::Undefined.info().label.to_string(), "none".to_string()),
     };
 
     PyMagikaResult {
@@ -218,10 +218,22 @@ impl PyMagika {
 #[pymethods]
 impl PyMagika {
     #[new]
-    #[pyo3(signature = (use_rules=true, use_model=true, prediction_mode="high_confidence", follow_symlink=true))]
+    #[pyo3(signature = (use_builtin_rules=true, use_model=true, prediction_mode="high_confidence", follow_symlink=true, rules=None, rules_files=None))]
     fn new(
-        use_rules: bool, use_model: bool, prediction_mode: &str, follow_symlink: bool,
+        use_builtin_rules: bool, use_model: bool, prediction_mode: &str, follow_symlink: bool,
+        rules: Option<&str>, rules_files: Option<Vec<std::path::PathBuf>>,
     ) -> PyResult<Self> {
+        let custom_rules = match (rules, rules_files) {
+            (None, None) => None,
+            (Some(text), None) => Some(Rules::compile(text)),
+            (None, Some(paths)) => Some(Rules::from_files(paths)),
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err("Pass either rules or rules_files, not both"));
+            }
+        };
+        let custom_rules = custom_rules
+            .transpose()
+            .map_err(|e| PyValueError::new_err(format!("Invalid custom rules: {e:#}")))?;
         let prediction_mode = match prediction_mode {
             "high_confidence" => PredictionMode::HighConfidence,
             "medium_confidence" => PredictionMode::MediumConfidence,
@@ -236,10 +248,12 @@ impl PyMagika {
             PyRuntimeError::new_err(format!("Failed to initialize Magika runtime: {e}"))
         })?;
         let mut options = Options::default();
-        options.use_rules = use_rules;
+        options.use_custom_rules = custom_rules;
+        options.use_builtin_rules = use_builtin_rules;
         options.use_model = use_model;
         options.prediction_mode = prediction_mode;
         options.follow_symlink = follow_symlink;
+        options.debug_mode = true;
         Ok(Self { options })
     }
 
