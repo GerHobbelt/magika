@@ -167,6 +167,7 @@ mod tests {
     fn options(use_rules: bool, custom: Option<&str>) -> Options {
         let custom_rules = custom.map(|text| Rules::compile(text).unwrap());
         Options {
+            use_resolvers: false,
             use_builtin_rules: use_rules,
             use_custom_rules: custom_rules,
             ..Options::default()
