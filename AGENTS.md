@@ -26,18 +26,21 @@ and a website (`website-ng/`).
   editing it, run `just sync-kb` from the repository root and commit the
   generated files. Never hand-edit `assets/content_types_kb.min.json` or the
   generated Python, JavaScript, Rust, and C content type tables.
-- Detection rules live in `rust/rules/rulesets/`; run `cd rust/rules && ./test.sh`,
-  then `cd rust && ./sync.sh` and `just sync-kb`, and commit the generated files.
+- Format resolvers live in `rust/lib/src/resolvers/` (and `rust/lib/src/resolvers.rs`);
+  run `cd rust/lib && ./test.sh` and `just sync-kb`, and commit the generated files.
+  Custom YARA rules support (`--custom-rules-file` / `use_custom_rules`) lives in
+  `rust/rules/` (`cd rust/rules && ./test.sh`).
 - Python tasks (`python/justfile`, runnable via `just python <recipe>` from the
   root or `cd python && just <recipe>`): `sync-dev`, `check-source`,
-  `fix-source`, `test`, `quick-tests`, `coverage`, `check-docs`, and
-  `build-wheel` (across `git worktree`s, set `CARGO_TARGET_DIR` to a shared
-  absolute path such as `$HOME/.cache/cargo-target/magika` to reuse compiled
-  Rust dependencies during `uv sync` / `sync-dev`).
+  `fix-source`, `test`, `quick-tests`, `coverage`, and `build-wheel` (across
+  `git worktree`s, set `CARGO_TARGET_DIR` to a shared absolute path such as
+  `$HOME/.cache/cargo-target/magika` to reuse compiled Rust dependencies during
+  `uv sync` / `sync-dev`).
 - Tests: `cd rust && ./test.sh`; `just python test` (or
   `cd python && uv run pytest tests -m "not slow"`);
   `cd js && yarn install && yarn test`.
-- Documentation links are checked by `just python check-docs` (or
-  `cd python && uv run ./scripts/check_documentation.py`).
+- Repo-wide checks: `just check-docs` (or `uv run scripts/check_documentation.py`)
+  for documentation links and versions, and `just check-copyright` (or
+  `uv run scripts/check_copyright.py`) for copyright headers.
 - Do not bump versions, edit CHANGELOGs, update models, or add sample files to
   `tests_data/` unless explicitly asked.
