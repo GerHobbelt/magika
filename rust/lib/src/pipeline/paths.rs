@@ -446,10 +446,11 @@ fn extract_path(
         Input::from_vec(stdin)
     } else {
         let file = std::fs::File::open(path)?;
-        match length {
+        let input = match length {
             Some(len) => Input::from_file_with_length(file, len),
             None => Input::from_file(file)?,
-        }
+        };
+        input.with_path(path)
     };
     FeaturesOr::extract_content(input, options)
 }
@@ -784,7 +785,7 @@ mod tests {
         let png = Path::new("../../tests_data/basic/png/magika_test.png");
         let rust = Path::new("../../tests_data/basic/rust/code.rs");
         let results = identify(&pipeline, &[png, rust]);
-        assert_eq!(label(&results[0].1), "unknown");
+        assert_eq!(label(&results[0].1), "png");
         assert_eq!(label(&results[1].1), "txt");
     }
 }
